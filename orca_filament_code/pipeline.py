@@ -292,17 +292,146 @@ def _subtract_cutouts_from_region(
     return changed
 
 
+def _union_expolygons(exps: Sequence[Any]) -> list[Any]:
+    """Merge touching or overlapping ExPolygons into clean disjoint ExPolygons."""
+    merged: list[Any] = []
+    for item in exps:
+        if item.area() <= 0:
+            continue
+        if not merged or not hasattr(item, "union_ex"):
+            merged.append(item)
+            continue
+        pending = [item]
+        next_merged: list[Any] = []
+        for existing in merged:
+            absorbed = False
+            new_pending: list[Any] = []
+            for cand in pending:
+                u = existing.union_ex(cand)
+                if len(u) == 1:
+                    existing = u[0]
+                    absorbed = True
+                else:
+                    new_pending.append(cand)
+            if absorbed:
+                new_pending.append(existing)
+            else:
+                next_merged.append(existing)
+            pending = new_pending
+        next_merged.extend(pending)
+        merged = next_merged
+    return merged
+
+
+def _merge_surfaces_into_region(
+    orca_mod: Any,
+    target_region: Any,
+    extra_surfaces: Sequence[Any],
+) -> None:
+    """Append surfaces to ``target_region.slices`` and union touching ExPolygons to avoid seams."""
+    if not extra_surfaces:
+        return
+    all_surfs = list(target_region.slices.surfaces) + list(extra_surfaces)
+    grouped: dict[Any, list[Any]] = {}
+    meta_by_type: dict[Any, Any] = {}
+    for surf in all_surfs:
+        st = surf.surface_type
+        grouped.setdefault(st, []).append(surf.expolygon)
+        if st not in meta_by_type:
+            meta_by_type[st] = surf
+
+    merged_surfaces: list[Any] = []
+    for st, exps in grouped.items():
+        ref = meta_by_type[st]
+        for exp in _union_expolygons(exps):
+            s_new = orca_mod.host.Surface(st, exp)
+            s_new.thickness = getattr(ref, "thickness", -1.0)
+            s_new.bridge_angle = getattr(ref, "bridge_angle", -1.0)
+            s_new.extra_perimeters = getattr(ref, "extra_perimeters", 0)
+            merged_surfaces.append(s_new)
+    target_region.slices.set(merged_surfaces)
+
+
+def _find_inlay_and_host_regions(
+    layer_regions: Sequence[Any],
+    inlay_extruder: int,
+) -> tuple[Any | None, Any | None]:
+    """Locate the inlay (modifier filament) and host (parent filament) LayerRegions."""
+    inlay_reg = None
+    host_reg = None
+    for reg in layer_regions:
+        reg_ext: int | None = None
+        for key in ("extruder", "wall_filament", "solid_infill_filament"):
+            with contextlib.suppress(Exception):
+                val = reg.config_value(key)
+                if val is not None:
+                    parsed = int(str(val).strip())
+                    if parsed >= 1:
+                        reg_ext = parsed
+                        break
+        if reg_ext == inlay_extruder and inlay_reg is None:
+            inlay_reg = reg
+        elif host_reg is None:
+            host_reg = reg
+    return inlay_reg, host_reg
+
+
+def _return_footprint_to_host(
+    orca_mod: Any,
+    inlay_region: Any,
+    host_region: Any,
+    footprint_exp: Any,
+) -> bool:
+    """Return any inlay-region slices inside ``footprint_exp`` back to ``host_region`` (seam-free)."""
+    inlay_surfaces = list(inlay_region.slices.surfaces)
+    if not inlay_surfaces:
+        return False
+
+    keep_inlay: list[Any] = []
+    returned_bg: list[Any] = []
+    changed = False
+
+    for surf in inlay_surfaces:
+        base_exp = surf.expolygon
+        inside = [e for e in base_exp.intersection_ex(footprint_exp) if e.area() > 0]
+        if not inside:
+            keep_inlay.append(surf)
+            continue
+        changed = True
+        for exp in inside:
+            s_bg = orca_mod.host.Surface(surf.surface_type, exp)
+            s_bg.thickness = getattr(surf, "thickness", -1.0)
+            s_bg.bridge_angle = getattr(surf, "bridge_angle", -1.0)
+            s_bg.extra_perimeters = getattr(surf, "extra_perimeters", 0)
+            returned_bg.append(s_bg)
+        for exp in base_exp.diff_ex(footprint_exp):
+            if exp.area() > 0:
+                s_keep = orca_mod.host.Surface(surf.surface_type, exp)
+                s_keep.thickness = getattr(surf, "thickness", -1.0)
+                s_keep.bridge_angle = getattr(surf, "bridge_angle", -1.0)
+                s_keep.extra_perimeters = getattr(surf, "extra_perimeters", 0)
+                keep_inlay.append(s_keep)
+
+    if not changed:
+        return False
+
+    inlay_region.slices.set(keep_inlay)
+    _merge_surfaces_into_region(orca_mod, host_region, returned_bg)
+    return True
+
+
 def _apply_inlay_split(
     orca_mod: Any,
     inlay_region: Any,
     host_region: Any,
     cutouts: Sequence[Any],
+    footprint_exp: Any | None = None,
 ) -> bool:
-    """Turn a secondary-filament Modifier region into a flush two-color text inlay.
+    """Turn a secondary-filament Modifier region into a flush, seam-free two-color text inlay.
 
-    Splits ``inlay_region.slices`` (the modifier's footprint in filament B) into:
-    - ``inlay_region`` <- ``B ∩ cutouts`` (only the letters print in filament B)
-    - ``host_region``  <- ``host ∪ (B \\ cutouts)`` (surrounding background returns to filament A)
+    1. Unions overlapping stroke capsules into clean disjoint letter polygons.
+    2. Keeps ``inlay_region`` = ``(B ∩ merged_cutouts)`` (plus any parts outside ``footprint_exp``).
+    3. Unions ``(B \\ merged_cutouts)`` seamlessly back into ``host_region`` (no perimeter seams).
     """
     if not cutouts:
         return False
@@ -310,26 +439,50 @@ def _apply_inlay_split(
     if not inlay_surfaces:
         return False
 
-    letter_surfaces: list[Any] = []
+    merged_cutouts = _union_expolygons(cutouts)
+    if not merged_cutouts:
+        return False
+
+    keep_inlay: list[Any] = []
     bg_surfaces: list[Any] = []
     changed = False
 
     for surf in inlay_surfaces:
         base_exp = surf.expolygon
-        # Intersect with each cutout capsule to keep only the letter strokes in inlay_region
-        for cutout in cutouts:
-            for hit in base_exp.intersection_ex(cutout):
-                if hit.area() > 0:
-                    s_let = orca_mod.host.Surface(surf.surface_type, hit)
-                    s_let.thickness = getattr(surf, "thickness", -1.0)
-                    s_let.bridge_angle = getattr(surf, "bridge_angle", -1.0)
-                    s_let.extra_perimeters = getattr(surf, "extra_perimeters", 0)
-                    letter_surfaces.append(s_let)
-                    changed = True
+        if footprint_exp is not None:
+            work_exps = [e for e in base_exp.intersection_ex(footprint_exp) if e.area() > 0]
+            outside_exps = [e for e in base_exp.diff_ex(footprint_exp) if e.area() > 0]
+            if not work_exps:
+                keep_inlay.append(surf)
+                continue
+            for exp in outside_exps:
+                s_out = orca_mod.host.Surface(surf.surface_type, exp)
+                s_out.thickness = getattr(surf, "thickness", -1.0)
+                s_out.bridge_angle = getattr(surf, "bridge_angle", -1.0)
+                s_out.extra_perimeters = getattr(surf, "extra_perimeters", 0)
+                keep_inlay.append(s_out)
+        else:
+            work_exps = [base_exp]
 
-        # Subtract all cutouts to recover the surrounding background for host_region
-        bg_exps = [base_exp]
-        for cutout in cutouts:
+        # Intersect modifier footprint with unioned letter strokes
+        raw_letters: list[Any] = []
+        for w_exp in work_exps:
+            for cutout in merged_cutouts:
+                for hit in w_exp.intersection_ex(cutout):
+                    if hit.area() > 0:
+                        raw_letters.append(hit)
+
+        for exp in _union_expolygons(raw_letters):
+            s_let = orca_mod.host.Surface(surf.surface_type, exp)
+            s_let.thickness = getattr(surf, "thickness", -1.0)
+            s_let.bridge_angle = getattr(surf, "bridge_angle", -1.0)
+            s_let.extra_perimeters = getattr(surf, "extra_perimeters", 0)
+            keep_inlay.append(s_let)
+            changed = True
+
+        # Subtract unioned letter strokes to recover surrounding background for host_region
+        bg_exps = list(work_exps)
+        for cutout in merged_cutouts:
             next_bg: list[Any] = []
             for exp in bg_exps:
                 next_bg.extend(exp.diff_ex(cutout))
@@ -347,11 +500,8 @@ def _apply_inlay_split(
     if not changed:
         return False
 
-    inlay_region.slices.set(letter_surfaces)
-    if bg_surfaces:
-        host_surfaces = list(host_region.slices.surfaces)
-        host_surfaces.extend(bg_surfaces)
-        host_region.slices.set(host_surfaces)
+    inlay_region.slices.set(keep_inlay)
+    _merge_surfaces_into_region(orca_mod, host_region, bg_surfaces)
     return True
 
 
@@ -608,17 +758,40 @@ def build_capabilities(orca_mod: Any) -> tuple[type, type | None, type | None, t
             stamped_count = 0
             modified_layer_indices: set[int] = set()
             contrast_patches: list[tuple[list[tuple[float, float]], float]] = []
+            line_w = resolve_wall_line_width_mm(ctx, fallback=0.42)
+            # Track inlay modifiers so non-letter / interior layers return cleanly to host filament
+            inlay_letter_layers: dict[int, set[int]] = {}
+            inlay_footprints: dict[int, list[Any]] = {}
 
             for box in modifiers:
                 target_layers = select_target_layers(layers, box, cfg)
                 if not target_layers:
                     continue
 
+                mod_footprint_exp: Any | None = None
+                if box.inlay_extruder is not None:
+                    # XY footprint of this modifier box (expanded slightly for boundary safety)
+                    if box.placement in ("bottom", "top"):
+                        fp_poly = _box_rect_xy_mm(box, expand_mm=0.25)
+                    else:
+                        hu = 0.5 * box.size_u + 0.25
+                        hn = 0.5 * box.size_n + 0.25
+                        cx, cy = box.center[0], box.center[1]
+                        ux, uy = box.axis_u[0], box.axis_u[1]
+                        nx, ny = box.axis_n[0], box.axis_n[1]
+                        fp_poly = [
+                            (cx - hu * ux - hn * nx, cy - hu * uy - hn * ny),
+                            (cx + hu * ux - hn * nx, cy + hu * uy - hn * ny),
+                            (cx + hu * ux + hn * nx, cy + hu * uy + hn * ny),
+                            (cx - hu * ux + hn * nx, cy - hu * uy + hn * ny),
+                        ]
+                    mod_footprint_exp = _to_scaled_expolygon(orca_mod, fp_poly, scale_inv)
+                    inlay_footprints.setdefault(box.inlay_extruder, []).append(mod_footprint_exp)
+
                 side_wall_t: float | None = box.wall_t_offset
                 side_depth_mm: float = float(cfg["depth_mm"])
                 if box.placement == "side":
                     if cfg["depth_mode"] == "layers":
-                        line_w = resolve_wall_line_width_mm(ctx, fallback=0.42)
                         side_depth_mm = max(0.25, float(cfg["depth_layers"]) * line_w)
                     if side_wall_t is None:
                         mid_idx = target_layers[len(target_layers) // 2]
@@ -632,17 +805,12 @@ def build_capabilities(orca_mod: Any) -> tuple[type, type | None, type | None, t
                     layer_regions = list(layer.regions())
 
                     # Two-color flush inlay mode: when the FCODE modifier uses a different filament
-                    # slot than the parent object, carve letters into the modifier's region and
-                    # return the surrounding modifier background to the parent object's region.
+                    # slot than the parent object, keep only unioned, printable-width letters in
+                    # inlay_reg and union the surrounding background back into host_reg.
                     if box.inlay_extruder is not None and len(layer_regions) >= 2:
-                        inlay_reg = None
-                        host_reg = None
-                        for reg in layer_regions:
-                            reg_exts = resolve_candidate_extruders(reg, None, None)
-                            if reg_exts and reg_exts[0] == box.inlay_extruder and inlay_reg is None:
-                                inlay_reg = reg
-                            elif host_reg is None:
-                                host_reg = reg
+                        inlay_reg, host_reg = _find_inlay_and_host_regions(
+                            layer_regions, box.inlay_extruder
+                        )
                         if inlay_reg is not None and host_reg is not None:
                             text = box.text_override
                             if not text:
@@ -654,6 +822,9 @@ def build_capabilities(orca_mod: Any) -> tuple[type, type | None, type | None, t
                                 text = cfg["fallback_text"]
                             if text:
                                 mirror_x = box.placement == "bottom" and cfg["mirror_bottom"]
+                                # Positive inlay strokes need >= ~1.55x line width so OrcaSlicer's
+                                # wall generator does not drop thin positive letter islands.
+                                inlay_min_stroke = max(float(cfg["min_stroke_mm"]), 1.55 * line_w)
                                 segments, stroke_w = layout_text_segments(
                                     text,
                                     box.size_u,
@@ -662,7 +833,7 @@ def build_capabilities(orca_mod: Any) -> tuple[type, type | None, type | None, t
                                     margin_pct=cfg["margin_pct"],
                                     letter_spacing=cfg["letter_spacing"],
                                     stroke_ratio=cfg["stroke_ratio"],
-                                    min_stroke_mm=cfg["min_stroke_mm"],
+                                    min_stroke_mm=inlay_min_stroke,
                                     mirror_x=mirror_x,
                                 )
                                 cutouts: list[Any] = []
@@ -674,8 +845,18 @@ def build_capabilities(orca_mod: Any) -> tuple[type, type | None, type | None, t
                                 elif segments:
                                     local_v = float(layer.slice_z) - box.center[2]
                                     intervals = slice_segments_at_y(segments, stroke_w, local_v)
-                                    n_in = (side_wall_t - side_depth_mm) if side_wall_t is not None else -min(0.5 * box.size_n, side_depth_mm)
-                                    n_out = (side_wall_t + 0.35) if side_wall_t is not None else min(0.5 * box.size_n, side_depth_mm)
+                                    # Side-wall positive inlay needs >= 2 wall loops deep (~0.86 mm)
+                                    inlay_side_depth = max(side_depth_mm, 2.05 * line_w)
+                                    n_in = (
+                                        (side_wall_t - inlay_side_depth)
+                                        if side_wall_t is not None
+                                        else -min(0.5 * box.size_n, inlay_side_depth)
+                                    )
+                                    n_out = (
+                                        (side_wall_t + 0.35)
+                                        if side_wall_t is not None
+                                        else min(0.5 * box.size_n, inlay_side_depth)
+                                    )
                                     cx, cy = box.center[0], box.center[1]
                                     ux, uy = box.axis_u[0], box.axis_u[1]
                                     nx, ny = box.axis_n[0], box.axis_n[1]
@@ -687,10 +868,21 @@ def build_capabilities(orca_mod: Any) -> tuple[type, type | None, type | None, t
                                             (cx + u_lo * ux + n_out * nx, cy + u_lo * uy + n_out * ny),
                                         ]
                                         cutouts.append(_to_scaled_expolygon(orca_mod, rect_xy, scale_inv))
-                                if cutouts and _apply_inlay_split(orca_mod, inlay_reg, host_reg, cutouts):
+                                if cutouts and _apply_inlay_split(
+                                    orca_mod, inlay_reg, host_reg, cutouts, mod_footprint_exp
+                                ):
                                     layer_changed = True
                                     stamped_count += 1
                                     modified_layer_indices.add(layer_idx)
+                                    inlay_letter_layers.setdefault(box.inlay_extruder, set()).add(layer_idx)
+                                    continue
+                                if not cutouts and mod_footprint_exp is not None:
+                                    # Margin layer with no letters (e.g. above/below side-wall text):
+                                    # return modifier area to host filament so no stray color stripe prints
+                                    if _return_footprint_to_host(
+                                        orca_mod, inlay_reg, host_reg, mod_footprint_exp
+                                    ):
+                                        modified_layer_indices.add(layer_idx)
                                     continue
 
                     for region in layer_regions:
@@ -768,6 +960,24 @@ def build_capabilities(orca_mod: Any) -> tuple[type, type | None, type | None, t
                     base_angle = math.atan2(box.axis_u[1], box.axis_u[0])
                     target_angle = (base_angle + math.radians(cfg["contrast_angle_deg"])) % math.pi
                     contrast_patches.append((_box_rect_xy_mm(box, expand_mm=0.4), target_angle))
+
+            # Clean up non-letter layers overlapped by two-color inlay modifiers so interior
+            # layers above/below the stamp return seamlessly to the host filament (zero wasted swaps).
+            for inlay_ext, fp_list in inlay_footprints.items():
+                letter_layers = inlay_letter_layers.get(inlay_ext, set())
+                merged_fps = _union_expolygons(fp_list)
+                for l_idx, layer in enumerate(layers):
+                    if l_idx in letter_layers:
+                        continue
+                    l_regs = list(layer.regions())
+                    if len(l_regs) < 2:
+                        continue
+                    inlay_reg, host_reg = _find_inlay_and_host_regions(l_regs, inlay_ext)
+                    if inlay_reg is None or host_reg is None or not list(inlay_reg.slices.surfaces):
+                        continue
+                    for fp in merged_fps:
+                        if _return_footprint_to_host(orca_mod, inlay_reg, host_reg, fp):
+                            modified_layer_indices.add(l_idx)
 
             for layer_idx in modified_layer_indices:
                 layers[layer_idx].make_slices()

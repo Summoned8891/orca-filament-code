@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.2 — 2026-12-12
+- **Two-color flush filament inlay fixes:**
+  - Union overlapping stroke capsules (`ExPolygon.union_ex`) into clean disjoint letter polygons before slicing so OrcaSlicer never drops self-overlapping positive islands.
+  - Enforce printable minimum stroke width (`>= 1.55 × wall_line_width`, ~`0.65 mm`) for positive inlay letters and `>= 2.05 × wall_line_width` (~`0.86 mm`, 2 wall loops deep) for side-wall inlay so letters print cleanly in both Classic and Arachne wall generators.
+  - Union returned modifier background seamlessly back into `host_region.slices`, eliminating visible perimeter seams around the modifier box.
+  - Return non-letter margin layers and interior layers overlapped by the modifier box back to the host filament (scoped to the modifier's XY footprint) so there are zero stray color blocks or wasted filament swaps.
+  - Prioritize explicit `extruder` over `wall_filament`/`solid_infill_filament` when matching inlay regions.
+
 ## 0.5.1 — 2026-12-12
 - **Two-color flush filament inlay:** Assigning a different filament slot to an `FCODE` Modifier (e.g. object on slot 3 `SPEHS`, Modifier on slot 1 white) now automatically prints the `SPEHS` letters flush in the Modifier's filament while keeping the surrounding area in the parent object's filament.
 - **Updated Plugin Hub icon (`assets/listing.png`):** Redesigned to accurately show flat, debossed/recessed stencil letters carved *into* the first layer (no raised plaque).

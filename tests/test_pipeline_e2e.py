@@ -67,6 +67,9 @@ class _FakeExPolygon:
     def intersection_ex(self, other: _FakeExPolygon) -> list[_FakeExPolygon]:
         return [_FakeExPolygon(other.contour, [], area_val=200)]
 
+    def union_ex(self, other: _FakeExPolygon) -> list[_FakeExPolygon]:
+        return [_FakeExPolygon(self.contour, self.holes, area_val=self._area + other._area)]
+
 
 class _FakeSurface:
     def __init__(self, surface_type: str, expolygon: _FakeExPolygon) -> None:
@@ -327,20 +330,30 @@ class TestPipelineEndToEnd(unittest.TestCase):
             materials=2,
             extruder="3",
         )
-        host_reg = _FakeRegion(extruder="3", solid_filament="3")
-        inlay_reg = _FakeRegion(extruder="1", solid_filament="1")
-        l0 = _FakeLayer(0.1, 0.2, region=host_reg)
-        l0._regions = [host_reg, inlay_reg]
-        print_obj = _FakePrintObject(77, model_obj, [l0])
+        host_reg_l0 = _FakeRegion(extruder="3", solid_filament="3")
+        inlay_reg_l0 = _FakeRegion(extruder="1", solid_filament="1")
+        l0 = _FakeLayer(0.1, 0.2, region=host_reg_l0)
+        l0._regions = [host_reg_l0, inlay_reg_l0]
+
+        # Layer 1 is NOT a target layer (depth_layers=1) — its inlay slice must return to host_reg
+        host_reg_l1 = _FakeRegion(extruder="3", solid_filament="3")
+        inlay_reg_l1 = _FakeRegion(extruder="1", solid_filament="1")
+        l1 = _FakeLayer(0.3, 0.4, region=host_reg_l1)
+        l1._regions = [host_reg_l1, inlay_reg_l1]
+
+        print_obj = _FakePrintObject(77, model_obj, [l0, l1])
         ctx_cfg = {"filament_notes": '"FCode=\\"WHITE\\"";"";"FCode=\\"SPEHS\\""'}
 
         res = cap.execute(_FakeCtx("posSlice", print_obj, ctx_cfg))
         self.assertEqual(res[0], "success")
         self.assertEqual(l0.make_slices_calls, 1)
-        # Inlay region (slot 1) now contains only the carved letter strokes (> 1 surface)
-        self.assertGreater(len(inlay_reg.slices.surfaces), 5)
-        # Host region (slot 3) received back the surrounding background surface (1 -> 2 surfaces)
-        self.assertGreaterEqual(len(host_reg.slices.surfaces), 2)
+        self.assertEqual(l1.make_slices_calls, 1)
+        # Layer 0 inlay region (slot 1) contains unioned letter surfaces
+        self.assertGreaterEqual(len(inlay_reg_l0.slices.surfaces), 1)
+        # Layer 0 host region (slot 3) merged background seamlessly via union_ex (no seam split)
+        self.assertEqual(len(host_reg_l0.slices.surfaces), 1)
+        # Layer 1 host region absorbed the returned inlay footprint
+        self.assertEqual(len(host_reg_l1.slices.surfaces), 1)
 
 
 class TestAuditRegressions(unittest.TestCase):
