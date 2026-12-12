@@ -18,7 +18,18 @@ contributors work with clean, focused modules while local development installs
 
 from __future__ import annotations
 
-from orca_filament_code import (  # noqa: F401
+import os
+import sys
+
+# Ensure the sibling `orca_filament_code` package is importable when OrcaSlicer
+# loads this entry script via importlib.util.spec_from_file_location().
+_PLUGIN_DIR = os.path.dirname(os.path.abspath(__file__))
+if _PLUGIN_DIR not in sys.path:
+    sys.path.insert(0, _PLUGIN_DIR)
+
+# Importing `orca_filament_code` triggers the single `@orca.plugin` registration
+# inside `orca_filament_code/__init__.py` (preventing duplicate @orca.plugin calls).
+from orca_filament_code import (  # noqa: E402, F401
     DEFAULT_CONFIG,
     FONT_GLYPHS,
     FONT_LABELS,
@@ -52,17 +63,3 @@ from orca_filament_code import (  # noqa: F401
     split_serialized_config_strings,
     transliterate_text,
 )
-
-try:
-    import orca as _orca  # type: ignore[import-not-found]
-except ImportError:  # pragma: no cover
-    _orca = None
-
-if _orca is not None:
-
-    @_orca.plugin
-    class FilamentCodeStampPlugin(_orca.base):
-        """OrcaSlicer local .py entry point."""
-
-        def register_capabilities(self) -> None:
-            register_plugin_with_orca(_orca)
