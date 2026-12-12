@@ -6,6 +6,7 @@ import math
 import unittest
 
 import filament_code_stamp as fcs
+from orca_filament_code.geometry import mat4_point
 
 
 def _identity4() -> list[list[float]]:
@@ -82,9 +83,10 @@ class TestModifierTagParsing(unittest.TestCase):
         self.assertEqual(len(frame), 4)
 
     def test_config_ui_html_injects_defaults(self) -> None:
-        html = fcs._build_config_ui_html()
+        html = fcs.build_config_ui_html()
         self.assertNotIn("__DEFAULTS_JSON__", html)
         self.assertNotIn("__GLYPHS_JSON__", html)
+        self.assertNotIn("__FONT_OPTIONS__", html)
         self.assertIn('"auto_stamp": "bottom"', html)
 
 
@@ -279,7 +281,8 @@ class TestModifierBoxAnalysis(unittest.TestCase):
             obj_z_max=20.0,
             placement_override="side",
         )
-        contains = lambda x, y: -1.5 <= y <= 1.5
+        def contains(x, y):
+            return -1.5 <= y <= 1.5
         oriented = fcs.orient_side_box_to_wall(box, contains)
         t_wall = fcs.find_wall_surface_offset(oriented, contains)
         self.assertIsNotNone(t_wall)
@@ -315,7 +318,7 @@ class TestModifierBoxAnalysis(unittest.TestCase):
             mirror=(1.0, 1.0, 1.0),
         )
         # Local (1, 0, 0) scaled by 2 -> (2, 0, 0), rotated +90 deg -> (0, 2, 0), +offset -> (10, 22, 0.2)
-        p = fcs._mat4_point(m, (1.0, 0.0, 0.0))
+        p = mat4_point(m, (1.0, 0.0, 0.0))
         self.assertAlmostEqual(p[0], 10.0, places=5)
         self.assertAlmostEqual(p[1], 22.0, places=5)
         self.assertAlmostEqual(p[2], 0.2, places=5)
@@ -339,14 +342,15 @@ class TestModifierBoxAnalysis(unittest.TestCase):
         )
         self.assertEqual(box.placement, "bottom")
         cfg = fcs.merge_config({"depth_mode": "layers", "depth_layers": 1})
-        self.assertEqual(fcs._select_target_layers(layers, box, cfg), [0])
+        self.assertEqual(fcs.select_target_layers(layers, box, cfg), [0])
         cfg2 = fcs.merge_config({"depth_mode": "layers", "depth_layers": 2})
-        self.assertEqual(fcs._select_target_layers(layers, box, cfg2), [0, 1])
+        self.assertEqual(fcs.select_target_layers(layers, box, cfg2), [0, 1])
 
 
 class TestMultiFaceExpansion(unittest.TestCase):
     def test_through_thin_vertical_wall_engraves_both_sides(self) -> None:
-        contains = lambda x, y: -30.0 <= x <= 30.0 and -1.5 <= y <= 1.5
+        def contains(x, y):
+            return -30.0 <= x <= 30.0 and -1.5 <= y <= 1.5
         faces = fcs.expand_modifier_to_penetrated_faces(
             name="FCODE",
             local_min=(-10.0, -5.0, -3.0),
@@ -368,7 +372,8 @@ class TestMultiFaceExpansion(unittest.TestCase):
             self.assertAlmostEqual(f.wall_t_offset, 1.5, delta=0.03)
 
     def test_through_thin_plate_engraves_bottom_and_top(self) -> None:
-        contains = lambda x, y: -25.0 <= x <= 25.0 and -35.0 <= y <= 35.0
+        def contains(x, y):
+            return -25.0 <= x <= 25.0 and -35.0 <= y <= 35.0
         faces = fcs.expand_modifier_to_penetrated_faces(
             name="FCODE",
             local_min=(-10.0, -3.0, -2.0),
@@ -384,7 +389,8 @@ class TestMultiFaceExpansion(unittest.TestCase):
         self.assertEqual(placements, {"bottom", "top"})
 
     def test_single_side_wall_only_engraves_one_side(self) -> None:
-        contains = lambda x, y: -30.0 <= x <= 30.0 and -10.0 <= y <= 30.0
+        def contains(x, y):
+            return -30.0 <= x <= 30.0 and -10.0 <= y <= 30.0
         faces = fcs.expand_modifier_to_penetrated_faces(
             name="FCODE",
             local_min=(-10.0, -3.0, -3.0),

@@ -1,0 +1,40 @@
+name: Bug Report
+description: Report a slicing, placement, or UI issue with Filament Code Stamp
+labels: ["bug"]
+body:
+  - type: input
+    id: orca_version
+    attributes:
+      label: OrcaSlicer Version
+      placeholder: "e.g. 2.5.3 / 2.6.0-nightly"
+    validations:
+      required: true
+  - type: input
+    id: plugin_version
+    attributes:
+      label: Plugin Version
+      placeholder: "e.g. 0.5.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - Windows
+        - macOS
+        - Linux
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the issue and what you expected to see in Preview.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce (and optional .3mf / screenshot)
+      description: Include your Filament Notes line (e.g. FCode="SPEHS"), modifier setup, and attach a sample .3mf or screenshot if possible.

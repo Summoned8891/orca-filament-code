@@ -142,9 +142,19 @@ Pre-sized templates are included in [`stamps/`](stamps/):
 
 ---
 
+## Known Limitations
+
+- **Auto-Stamp orientation:** Automatically tests `0°` and `90°` alignments on layer 0; for narrow parts rotated at arbitrary diagonal angles, place an explicit `FCODE` Modifier.
+- **Curved / slanted side walls:** Side-wall depth is currently probed once at the Modifier's vertical midpoint — best suited for flat vertical walls.
+- **OrcaSlicer 2.5.x one-click insertion:** Adding movable `FCODE` cubes programmatically requires `orca.host.tools` (OrcaSlicer 2.6+). On 2.5.x, zero-click Auto-Stamp works automatically and manual placement uses *Add Modifier → Cube* (or *Load… `stamps/FCODE.stl`*).
+
+---
+
 ## Development &amp; Testing
 
-Run the full offline unit test suite (30 tests, no OrcaSlicer runtime required):
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the modular package architecture and guidelines.
+
+Run the full offline unit &amp; mocked pipeline test suite (no OrcaSlicer runtime required):
 
 ```bash
 python -m unittest discover -s tests -v

@@ -8,14 +8,21 @@ on:
     branches: [main]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  test-and-build:
-    runs-on: ubuntu-latest
+  lint-and-test:
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12"]
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.11", "3.12", "3.13"]
+        exclude:
+          - os: windows-latest
+            python-version: "3.11"
+          - os: windows-latest
+            python-version: "3.13"
 
     steps:
       - name: Checkout repository
@@ -26,26 +33,17 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Run unit tests
+      - name: Lint with ruff
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
+        run: |
+          python -m pip install --upgrade pip ruff
+          ruff check orca_filament_code filament_code_stamp.py tests generate_stamps.py
+
+      - name: Run unit & mocked pipeline tests
         run: python -m unittest discover -s tests -v
 
-      - name: Build wheel package
-        if: matrix.python-version == '3.12'
-        run: |
-          python -m pip install --upgrade pip build
-          python -m build --wheel
-          ls -lh dist/
-
-      - name: Upload wheel artifact
-        if: matrix.python-version == '3.12'
-        uses: actions/upload-artifact@v4
-        with:
-          name: orca-filament-code-wheel
-          path: dist/*.whl
-
-  release:
-    needs: test-and-build
-    if: startsWith(github.ref, 'refs/tags/v')
+  build-package:
+    needs: lint-and-test
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -56,10 +54,41 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Build wheel
+      - name: Build wheel and stamps bundle
         run: |
           python -m pip install --upgrade pip build
           python -m build --wheel
+          zip -r dist/stamps.zip stamps/
+          ls -lh dist/
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: orca-filament-code-dist
+          path: dist/*
+
+  release:
+    needs: build-package
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify tag matches PLUGIN_VERSION
+        run: |
+          TAG_VER="${GITHUB_REF_NAME#v}"
+          PY_VER=$(python3 -c "from orca_filament_code import PLUGIN_VERSION; print(PLUGIN_VERSION)")
+          echo "Tag version: $TAG_VER | PLUGIN_VERSION: $PY_VER"
+          test "$TAG_VER" = "$PY_VER"
+
+      - name: Download built artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: orca-filament-code-dist
+          path: dist/
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
@@ -67,4 +96,4 @@ jobs:
           generate_release_notes: true
           files: |
             dist/*.whl
-            filament_code_stamp.py
+            dist/stamps.zip

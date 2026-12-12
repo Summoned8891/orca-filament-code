@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0 — 2026-12-12
+- **Modular package architecture:** Split the monolithic script into clean, well-documented modules under `orca_filament_code/` (`config.py`, `fonts.py`, `geometry.py`, `ui.py`, `pipeline.py`) with a thin `filament_code_stamp.py` local entry wrapper.
+- **Reliability & bug fixes (from joint code audit):**
+  - Preserved contrasting first-layer infill patches across partial re-slices (`.get()` instead of `.pop()` in `Step.posPrepareInfill`).
+  - Added defensive `try/except` around `execute()` and safe per-field fallbacks in `merge_config()` so malformed config or geometry never aborts slicing.
+  - Fixed multi-material extruder resolution and prevented out-of-range extruder indices from falling back to slot 1 notes.
+  - Added stepped top-shelf detection (`contains_above_top_xy`) and switched top/bottom Z bounds to object-local `slice_z` for raft compatibility.
+  - Fixed Config UI saving `margin_pct = 0`, comma-separated `nozzle_diameter` parsing (`"0.6,0.6"`), hyphenated text overrides (`FCODE:bottom:REV-2`), dynamic font `<select>` options via `register_font()`, bridged stencil `#`, and `Setup Check` reading `notes_key` from active config.
+- **Community & CI hardening:** Added mocked end-to-end `execute()` tests (39 tests total), `ruff` linting, Windows+Linux CI matrix, least-privilege GitHub Actions permissions, SPDX `pyproject.toml` (zero setuptools warnings), `stamps.zip` in releases, `CONTRIBUTING.md`, and GitHub Issue/PR templates.
+
 ## 0.4.0 — 2026-12-12
 - **Multi-face engraving:** An `FCODE` Modifier now automatically engraves **every external surface it penetrates** (e.g. both sides of a thin vertical wall, both bottom and top of a thin plate, or two adjacent walls at a corner), always keeping exact shallow depth and proper left-to-right reading orientation on each face.
 - **Batch stamp action (OrcaSlicer 2.6+):** Added `FCode: Add Stamp to All Objects` script capability to attach movable `FCODE` Modifiers to every object on the build plate in one click (with clean Auto-Stamp guidance on OrcaSlicer 2.5.x).
