@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Automatic multi-face filament traceability for OrcaSlicer 2.5+</strong><br/>
-  Engraves your active filament's identification code (from <code>Filament Notes</code>, e.g. <code>FCode="SPEHS"</code>) directly during slicing — with automatic contrasting nozzle direction and two-color flush inlay support.
+  Engraves your active filament's identification code (from <code>Filament Notes</code>, e.g. <code>FCode="SPEHS"</code>) directly during slicing — with an automatic contrasting first-layer nozzle travel direction.
 </p>
 
 <p align="center">
@@ -38,7 +38,6 @@ When printing batches of parts across multiple spools, brands, or material formu
 - **Explicit `FCODE` Modifier placement (default) &amp; `.3mf` persistence:** Nothing is stamped unexpectedly on parts you want spotless. Right-click any model → **Add Modifier → Cube**, rename it to `FCODE`, and place it on any **bottom**, **top**, or **vertical side wall**. In `auto` mode, the plugin engraves **every external surface the Modifier penetrates** at exact shallow depth (`depth_layers × outer_wall_line_width` on side walls) — and your placement stays saved inside `.3mf` projects.
 - **Optional Auto-Stamp (global or per-filament):** Want automatic bottom-layer stamping on every part without adding a Modifier? Enable `Auto-Stamp → Auto bottom` in **Plugins → Config**, or enable it **per filament** by adding `FCodeAuto=bottom` to that filament's **Notes** (opt out per part with `#nofcode` or `FCODE:off`).
 - **Automatic contrasting first-layer nozzle direction:** Splits layer-0 `fill_surfaces` at `Step.posPrepareInfill` and assigns a contrasting `bridge_angle` (e.g. `0°` against a `45°` bottom) inside the stamp rectangle automatically — zero manual `Infill direction` setup required.
-- **Two-color flush filament inlay (AMS / multi-extruder):** Want the code printed in a second color instead of a recessed gap? Assign a different filament slot to your `FCODE` Modifier (e.g. model on slot 3, `FCODE` Modifier on slot 1) — the plugin automatically prints only the letters in the Modifier's filament while keeping the surrounding background in the model's filament (and still reads `FCode` from the model's filament!).
 - **Multi-face Modifier engraving:** Automatically detects bottom, top (including stepped shelves), and all 4 vertical side-wall faces with proper left-to-right reading orientation on each face.
 - **Built-in Stencil &amp; Block vector fonts (zero dependencies):**
   - **Stencil (default):** Bridged characters (`A, B, D, O, P, Q, R, 0, 4, 6, 8, 9`) prevent detached floating islands from peeling off the build plate on the first layer.
@@ -137,7 +136,6 @@ As soon as **OrcaSlicer 2.6+** releases with the `orca.host.tools` API (`part_ad
 | Stamp multiple parts on a plate | Repeat per object (or enable optional Auto-Stamp) | **1 click:** *Plugins → FCode: Add Stamp to All Objects* |
 | Multi-face engraving (bottom / top / side) | ✅ Full support | ✅ Full support |
 | Automatic contrasting nozzle angle (`posPrepareInfill`) | ✅ Full support | ✅ Full support |
-| Two-color flush filament inlay (AMS / multi-extruder) | ✅ Full support | ✅ Full support |
 | Live SVG Config UI &amp; `FCode: Setup Check` | ✅ Full support | ✅ Full support |
 
 ---
