@@ -10,7 +10,7 @@ import math
 import re
 from typing import Any
 
-PLUGIN_VERSION = "0.5.0"
+PLUGIN_VERSION = "0.5.1"
 
 DEFAULT_CONFIG: dict[str, Any] = {
     "enabled": True,

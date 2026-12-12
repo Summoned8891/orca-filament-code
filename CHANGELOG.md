@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1 — 2026-12-12
+- **Two-color flush filament inlay:** Assigning a different filament slot to an `FCODE` Modifier (e.g. object on slot 3 `SPEHS`, Modifier on slot 1 white) now automatically prints the `SPEHS` letters flush in the Modifier's filament while keeping the surrounding area in the parent object's filament.
+- **Updated Plugin Hub icon (`assets/listing.png`):** Redesigned to accurately show flat, debossed/recessed stencil letters carved *into* the first layer (no raised plaque).
+
 ## 0.5.0 — 2026-12-12
 - **Modular package architecture:** Split the monolithic script into clean, well-documented modules under `orca_filament_code/` (`config.py`, `fonts.py`, `geometry.py`, `ui.py`, `pipeline.py`) with a thin `filament_code_stamp.py` local entry wrapper.
 - **Reliability & bug fixes (from joint code audit):**

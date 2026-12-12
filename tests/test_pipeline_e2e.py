@@ -314,6 +314,34 @@ class TestPipelineEndToEnd(unittest.TestCase):
         res = cap.execute(_BrokenCtx())
         self.assertEqual(res[0], "success")
 
+    def test_two_color_inlay_when_fcode_modifier_uses_different_filament(self) -> None:
+        fake_orca = _make_fake_orca()
+        cap_cls, _, _, _ = ofc.build_capabilities(fake_orca)
+        cap = cap_cls()
+
+        # Parent object prints in slot 3 (FCode="SPEHS"), FCODE modifier assigned to slot 1 (inlay color)
+        mod_vol = _FakeVolume("FCODE", is_mod=True, extruder=1, mn=(-12.0, -3.0, -1.5), mx=(12.0, 3.0, -1.1))
+        model_obj = _FakeModelObject(
+            "SamplePlate",
+            [_FakeVolume("SamplePlate", extruder=3), mod_vol],
+            materials=2,
+            extruder="3",
+        )
+        host_reg = _FakeRegion(extruder="3", solid_filament="3")
+        inlay_reg = _FakeRegion(extruder="1", solid_filament="1")
+        l0 = _FakeLayer(0.1, 0.2, region=host_reg)
+        l0._regions = [host_reg, inlay_reg]
+        print_obj = _FakePrintObject(77, model_obj, [l0])
+        ctx_cfg = {"filament_notes": '"FCode=\\"WHITE\\"";"";"FCode=\\"SPEHS\\""'}
+
+        res = cap.execute(_FakeCtx("posSlice", print_obj, ctx_cfg))
+        self.assertEqual(res[0], "success")
+        self.assertEqual(l0.make_slices_calls, 1)
+        # Inlay region (slot 1) now contains only the carved letter strokes (> 1 surface)
+        self.assertGreater(len(inlay_reg.slices.surfaces), 5)
+        # Host region (slot 3) received back the surrounding background surface (1 -> 2 surfaces)
+        self.assertGreaterEqual(len(host_reg.slices.surfaces), 2)
+
 
 class TestAuditRegressions(unittest.TestCase):
     def test_merge_config_resilient_to_garbage_and_nan(self) -> None:

@@ -154,6 +154,7 @@ class ModifierBox:
     placement: str  # "bottom" | "top" | "side"
     text_override: str | None = None
     wall_t_offset: float | None = None
+    inlay_extruder: int | None = None  # non-None when modifier has an explicit different filament slot
 
 
 def _norm_vec3(v: Vec3) -> tuple[Vec3, float]:

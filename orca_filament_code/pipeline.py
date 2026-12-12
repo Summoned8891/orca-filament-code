@@ -292,6 +292,69 @@ def _subtract_cutouts_from_region(
     return changed
 
 
+def _apply_inlay_split(
+    orca_mod: Any,
+    inlay_region: Any,
+    host_region: Any,
+    cutouts: Sequence[Any],
+) -> bool:
+    """Turn a secondary-filament Modifier region into a flush two-color text inlay.
+
+    Splits ``inlay_region.slices`` (the modifier's footprint in filament B) into:
+    - ``inlay_region`` <- ``B ∩ cutouts`` (only the letters print in filament B)
+    - ``host_region``  <- ``host ∪ (B \\ cutouts)`` (surrounding background returns to filament A)
+    """
+    if not cutouts:
+        return False
+    inlay_surfaces = list(inlay_region.slices.surfaces)
+    if not inlay_surfaces:
+        return False
+
+    letter_surfaces: list[Any] = []
+    bg_surfaces: list[Any] = []
+    changed = False
+
+    for surf in inlay_surfaces:
+        base_exp = surf.expolygon
+        # Intersect with each cutout capsule to keep only the letter strokes in inlay_region
+        for cutout in cutouts:
+            for hit in base_exp.intersection_ex(cutout):
+                if hit.area() > 0:
+                    s_let = orca_mod.host.Surface(surf.surface_type, hit)
+                    s_let.thickness = getattr(surf, "thickness", -1.0)
+                    s_let.bridge_angle = getattr(surf, "bridge_angle", -1.0)
+                    s_let.extra_perimeters = getattr(surf, "extra_perimeters", 0)
+                    letter_surfaces.append(s_let)
+                    changed = True
+
+        # Subtract all cutouts to recover the surrounding background for host_region
+        bg_exps = [base_exp]
+        for cutout in cutouts:
+            next_bg: list[Any] = []
+            for exp in bg_exps:
+                next_bg.extend(exp.diff_ex(cutout))
+            bg_exps = next_bg
+            if not bg_exps:
+                break
+        for exp in bg_exps:
+            if exp.area() > 0:
+                s_bg = orca_mod.host.Surface(surf.surface_type, exp)
+                s_bg.thickness = getattr(surf, "thickness", -1.0)
+                s_bg.bridge_angle = getattr(surf, "bridge_angle", -1.0)
+                s_bg.extra_perimeters = getattr(surf, "extra_perimeters", 0)
+                bg_surfaces.append(s_bg)
+
+    if not changed:
+        return False
+
+    inlay_region.slices.set(letter_surfaces)
+    if bg_surfaces:
+        host_surfaces = list(host_region.slices.surfaces)
+        host_surfaces.extend(bg_surfaces)
+        host_region.slices.set(host_surfaces)
+    return True
+
+
 def _apply_contrast_infill_angle(
     orca_mod: Any, layer_region: Any, rect_exp: Any, angle_rad: float
 ) -> bool:
@@ -474,23 +537,34 @@ def build_capabilities(orca_mod: Any) -> tuple[type, type | None, type | None, t
                     _make_layer_contains(above_indices[0]) if above_indices else None
                 )
 
-                modifiers.extend(
-                    expand_modifier_to_penetrated_faces(
-                        name=vol.name,
-                        local_min=bbox.min,
-                        local_max=bbox.max,
-                        vol_matrix=vol_matrix,
-                        obj_trafo=obj_trafo,
-                        obj_z_max=obj_z_max,
-                        contains_bottom_xy=contains_bottom,
-                        contains_top_xy=contains_top,
-                        contains_mid_xy=contains_mid,
-                        contains_above_top_xy=contains_above_top,
-                        placement_mode=cfg["placement_mode"],
-                        placement_override=place_override,
-                        text_override=text_override,
-                    )
+                expanded = expand_modifier_to_penetrated_faces(
+                    name=vol.name,
+                    local_min=bbox.min,
+                    local_max=bbox.max,
+                    vol_matrix=vol_matrix,
+                    obj_trafo=obj_trafo,
+                    obj_z_max=obj_z_max,
+                    contains_bottom_xy=contains_bottom,
+                    contains_top_xy=contains_top,
+                    contains_mid_xy=contains_mid,
+                    contains_above_top_xy=contains_above_top,
+                    placement_mode=cfg["placement_mode"],
+                    placement_override=place_override,
+                    text_override=text_override,
                 )
+                # Detect if the user assigned a distinct filament slot to the FCODE modifier
+                # (e.g. object = slot 3, FCODE modifier = slot 1 -> flush two-color text inlay!)
+                mod_extruder = 0
+                with contextlib.suppress(Exception):
+                    mod_extruder = int(vol.extruder_id())
+                obj_extruders = resolve_candidate_extruders(None, print_obj, model_obj)
+                primary_obj_ext = obj_extruders[0] if obj_extruders else 1
+                inlay_ext = mod_extruder if (mod_extruder >= 1 and mod_extruder != primary_obj_ext) else None
+                if inlay_ext is not None:
+                    from dataclasses import replace as _dc_replace
+
+                    expanded = [_dc_replace(b, inlay_extruder=inlay_ext) for b in expanded]
+                modifiers.extend(expanded)
 
             if disabled_by_modifier:
                 return orca_mod.ExecutionResult.success()
@@ -555,8 +629,71 @@ def build_capabilities(orca_mod: Any) -> tuple[type, type | None, type | None, t
                 for layer_idx in target_layers:
                     layer = layers[layer_idx]
                     layer_changed = False
+                    layer_regions = list(layer.regions())
 
-                    for region in layer.regions():
+                    # Two-color flush inlay mode: when the FCODE modifier uses a different filament
+                    # slot than the parent object, carve letters into the modifier's region and
+                    # return the surrounding modifier background to the parent object's region.
+                    if box.inlay_extruder is not None and len(layer_regions) >= 2:
+                        inlay_reg = None
+                        host_reg = None
+                        for reg in layer_regions:
+                            reg_exts = resolve_candidate_extruders(reg, None, None)
+                            if reg_exts and reg_exts[0] == box.inlay_extruder and inlay_reg is None:
+                                inlay_reg = reg
+                            elif host_reg is None:
+                                host_reg = reg
+                        if inlay_reg is not None and host_reg is not None:
+                            text = box.text_override
+                            if not text:
+                                # Always identify the parent object's filament (not the inlay color!)
+                                text = resolve_region_filament_code(
+                                    ctx, host_reg, print_obj, model_obj, cfg["notes_key"]
+                                )
+                            if not text and cfg["missing_code_behavior"] == "fallback" and cfg["fallback_text"]:
+                                text = cfg["fallback_text"]
+                            if text:
+                                mirror_x = box.placement == "bottom" and cfg["mirror_bottom"]
+                                segments, stroke_w = layout_text_segments(
+                                    text,
+                                    box.size_u,
+                                    box.size_v,
+                                    font_style=cfg["font_style"],
+                                    margin_pct=cfg["margin_pct"],
+                                    letter_spacing=cfg["letter_spacing"],
+                                    stroke_ratio=cfg["stroke_ratio"],
+                                    min_stroke_mm=cfg["min_stroke_mm"],
+                                    mirror_x=mirror_x,
+                                )
+                                cutouts: list[Any] = []
+                                if segments and box.placement in ("bottom", "top"):
+                                    for p0, p1 in segments:
+                                        poly_2d = segment_to_capsule_polygon(p0, p1, stroke_w)
+                                        poly_xy = map_2d_polygon_to_print_xy(poly_2d, box)
+                                        cutouts.append(_to_scaled_expolygon(orca_mod, poly_xy, scale_inv))
+                                elif segments:
+                                    local_v = float(layer.slice_z) - box.center[2]
+                                    intervals = slice_segments_at_y(segments, stroke_w, local_v)
+                                    n_in = (side_wall_t - side_depth_mm) if side_wall_t is not None else -min(0.5 * box.size_n, side_depth_mm)
+                                    n_out = (side_wall_t + 0.35) if side_wall_t is not None else min(0.5 * box.size_n, side_depth_mm)
+                                    cx, cy = box.center[0], box.center[1]
+                                    ux, uy = box.axis_u[0], box.axis_u[1]
+                                    nx, ny = box.axis_n[0], box.axis_n[1]
+                                    for u_lo, u_hi in intervals:
+                                        rect_xy = [
+                                            (cx + u_lo * ux + n_in * nx, cy + u_lo * uy + n_in * ny),
+                                            (cx + u_hi * ux + n_in * nx, cy + u_hi * uy + n_in * ny),
+                                            (cx + u_hi * ux + n_out * nx, cy + u_hi * uy + n_out * ny),
+                                            (cx + u_lo * ux + n_out * nx, cy + u_lo * uy + n_out * ny),
+                                        ]
+                                        cutouts.append(_to_scaled_expolygon(orca_mod, rect_xy, scale_inv))
+                                if cutouts and _apply_inlay_split(orca_mod, inlay_reg, host_reg, cutouts):
+                                    layer_changed = True
+                                    stamped_count += 1
+                                    modified_layer_indices.add(layer_idx)
+                                    continue
+
+                    for region in layer_regions:
                         text = box.text_override
                         if not text:
                             text = resolve_region_filament_code(
