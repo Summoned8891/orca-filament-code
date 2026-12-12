@@ -3,7 +3,7 @@
 #
 # [tool.orcaslicer.plugin]
 # name = "Filament Code Stamp"
-# version = "0.5.2"
+# version = "0.5.3"
 # description = "Automatically engraves filament identification codes (from Filament Notes, e.g. FCode=\"SPEHS\") onto the first layer with contrasting nozzle direction — zero per-model setup required."
 # author = "3Desky"
 # license = "MIT"
@@ -49,6 +49,7 @@ from orca_filament_code import (  # noqa: E402, F401
     map_2d_polygon_to_print_xy,
     merge_config,
     orient_side_box_to_wall,
+    parse_auto_stamp_override,
     parse_filament_code,
     parse_modifier_tag,
     register_font,

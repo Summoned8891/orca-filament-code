@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.3 — 2026-12-12
+- **Manual-first default (`auto_stamp = "off"`):** Auto-Stamp is now disabled by default so models are only engraved where you explicitly place an `FCODE` Modifier (can still be enabled globally in Config UI).
+- **Per-filament Auto-Stamp override in Filament Notes:** Added `FCodeAuto=bottom` / `FCodeAuto=on` / `FCodeAuto=off` support in `filament_notes` so you can enable automatic bottom-layer stamping selectively for specific filament profiles.
+- **Documentation &amp; 2.6+ preview:** Added a simulated GIF (`assets/orca_26_preview.gif`) and side-by-side comparison explaining how the upcoming OrcaSlicer 2.6+ `orca.host.tools` API simplifies placement to a single click.
+
 ## 0.5.2 — 2026-12-12
 - **Two-color flush filament inlay fixes:**
   - Union overlapping stroke capsules (`ExPolygon.union_ex`) into clean disjoint letter polygons before slicing so OrcaSlicer never drops self-overlapping positive islands.

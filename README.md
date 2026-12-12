@@ -5,8 +5,8 @@
 <h1 align="center">Filament Code Stamp for OrcaSlicer</h1>
 
 <p align="center">
-  <strong>Zero-click first-layer &amp; multi-face filament traceability for OrcaSlicer 2.5+</strong><br/>
-  Automatically engraves your active filament's identification code (from <code>Filament Notes</code>, e.g. <code>FCode="SPEHS"</code>) directly during slicing — with an automatic contrasting nozzle travel angle.
+  <strong>Automatic multi-face filament traceability for OrcaSlicer 2.5+</strong><br/>
+  Engraves your active filament's identification code (from <code>Filament Notes</code>, e.g. <code>FCode="SPEHS"</code>) directly during slicing — with automatic contrasting nozzle direction and two-color flush inlay support.
 </p>
 
 <p align="center">
@@ -35,10 +35,11 @@ When printing batches of parts across multiple spools, brands, or material formu
 
 ## Key Features
 
-- **Zero-click Auto-Stamp (default):** Every printable object without an explicit `FCODE` modifier automatically receives a clean bottom-layer stamp placed inside the largest flat area on layer 0 — automatically avoiding center holes and safely skipping tiny parts. Opt out per object by adding `#nofcode` to the object name or attaching an `FCODE:off` modifier.
+- **Explicit `FCODE` Modifier placement (default) &amp; `.3mf` persistence:** Nothing is stamped unexpectedly on parts you want spotless. Right-click any model → **Add Modifier → Cube**, rename it to `FCODE`, and place it on any **bottom**, **top**, or **vertical side wall**. In `auto` mode, the plugin engraves **every external surface the Modifier penetrates** at exact shallow depth (`depth_layers × outer_wall_line_width` on side walls) — and your placement stays saved inside `.3mf` projects.
+- **Optional Auto-Stamp (global or per-filament):** Want automatic bottom-layer stamping on every part without adding a Modifier? Enable `Auto-Stamp → Auto bottom` in **Plugins → Config**, or enable it **per filament** by adding `FCodeAuto=bottom` to that filament's **Notes** (opt out per part with `#nofcode` or `FCODE:off`).
 - **Automatic contrasting first-layer nozzle direction:** Splits layer-0 `fill_surfaces` at `Step.posPrepareInfill` and assigns a contrasting `bridge_angle` (e.g. `0°` against a `45°` bottom) inside the stamp rectangle automatically — zero manual `Infill direction` setup required.
 - **Two-color flush filament inlay (AMS / multi-extruder):** Want the code printed in a second color instead of a recessed gap? Assign a different filament slot to your `FCODE` Modifier (e.g. model on slot 3, `FCODE` Modifier on slot 1) — the plugin automatically prints only the letters in the Modifier's filament while keeping the surrounding background in the model's filament (and still reads `FCode` from the model's filament!).
-- **Multi-face Modifier engraving &amp; `.3mf` persistence:** Attach a standard OrcaSlicer Modifier named `FCODE` (or load `stamps/FCODE.stl`) to pin an exact location, size, rotation, or top/side-wall placement. In `auto` mode, the plugin engraves **every external surface the Modifier penetrates** (both sides of a thin vertical wall, bottom + top of a thin plate, or a single face) at exact shallow depth (`depth_layers × outer_wall_line_width` on side walls).
+- **Multi-face Modifier engraving:** Automatically detects bottom, top (including stepped shelves), and all 4 vertical side-wall faces with proper left-to-right reading orientation on each face.
 - **Built-in Stencil &amp; Block vector fonts (zero dependencies):**
   - **Stencil (default):** Bridged characters (`A, B, D, O, P, Q, R, 0, 4, 6, 8, 9`) prevent detached floating islands from peeling off the build plate on the first layer.
   - **Block Sans:** Solid sans-serif glyphs ideal for top surfaces and vertical side walls.
@@ -90,8 +91,9 @@ Clone this repository and run `install_local.bat`, then restart OrcaSlicer.
      FCode="SPEHS"
      ```
      *(Also supports `FCode=SPEHS`, `FCode='SPEHS'`, or `FCode: SPEHS` anywhere inside multiline notes.)*
-3. **Slice plate!**
-   - Inspect Layer 1 in **Preview**: every part automatically gets a crisp, mirrored bottom-layer filament code with contrasting nozzle direction.
+3. **Place an `FCODE` Modifier &amp; slice!**
+   - Right-click your model → **Add Modifier → Cube** → rename it to `FCODE`, size and move it onto the surface you want marked (bottom, top, or side wall), and click **Slice plate**.
+   - *(Optional)* To stamp parts automatically on layer 0 without placing a Modifier, either enable **Auto-Stamp** in *Plugins → Config* or add `FCodeAuto=bottom` to a filament's **Notes**.
 
 ---
 
@@ -105,7 +107,7 @@ Whenever you want to move, rotate, resize, disable, or place a stamp on a **top*
 
 | Modifier / Object Name | Behavior |
 |---|---|
-| *(none)* | **Auto-Stamp** on bottom layer 0 (largest flat area, target `char_height_mm`) |
+| *(none)* | No stamp by default (unless **Auto-Stamp** is enabled in Config UI or `FCodeAuto=bottom` is set in Filament Notes) |
 | `#nofcode` in object name or `FCODE:off` modifier | Opt out — skip engraving on this object |
 | `FCODE` or `FCODE.stl` | Auto multi-face: engraves every external surface penetrated by the Modifier |
 | `FCODE:bottom` | Force bottom face only (mirrored if enabled) |
@@ -120,15 +122,27 @@ Pre-sized templates are included in [`stamps/`](stamps/):
 
 ---
 
-## OrcaSlicer 2.5.x vs. 2.6+
+## Coming in OrcaSlicer 2.6+ (One-Click `FCODE` Workflow)
 
-| Feature | OrcaSlicer 2.5.x | OrcaSlicer 2.6+ (`orca.host.tools`) |
+<p align="center">
+  <img src="assets/orca_26_preview.gif" alt="Simulated one-click FCODE workflow in OrcaSlicer 2.6+" width="820" />
+</p>
+
+In **OrcaSlicer 2.5.x**, Python plugins cannot yet insert new modifier geometry directly onto the build plate, so manual placement takes 4 small steps (*Add Modifier → Cube → Rename to `FCODE` → Scale &amp; Move*).
+
+As soon as **OrcaSlicer 2.6+** releases with the `orca.host.tools` API (`part_add` / `object_rename`), **Filament Code Stamp** automatically unlocks two built-in one-click actions — **no plugin update required**:
+
+- **Plugins → `Add FCODE Stamp`:** Inserts a pre-named `FCODE` modifier (`24 × 6 × 1.2 mm`) directly onto the selected object at `Z = 0`. Just drag it wherever you want and slice.
+- **Plugins → `FCode: Add Stamp to All Objects`:** Attaches a movable `FCODE` modifier to every object on the plate in a single click so you can quickly reposition each one before slicing.
+
+| Workflow Step | OrcaSlicer 2.5.x (today) | OrcaSlicer 2.6+ (`orca.host.tools`) |
 |---|---|---|
-| Zero-click Auto-Stamp on layer 0 | ✅ Full support | ✅ Full support |
+| Add `FCODE` modifier to a part | Right-click → *Add Modifier → Cube* → Rename `FCODE` → Scale → Move | **1 click:** *Plugins → Add FCODE Stamp* → Drag &amp; Slice |
+| Stamp multiple parts on a plate | Repeat per object (or enable optional Auto-Stamp) | **1 click:** *Plugins → FCode: Add Stamp to All Objects* |
+| Multi-face engraving (bottom / top / side) | ✅ Full support | ✅ Full support |
 | Automatic contrasting nozzle angle (`posPrepareInfill`) | ✅ Full support | ✅ Full support |
-| Multi-face Modifier engraving (bottom / top / side) | ✅ Full support | ✅ Full support |
+| Two-color flush filament inlay (AMS / multi-extruder) | ✅ Full support | ✅ Full support |
 | Live SVG Config UI &amp; `FCode: Setup Check` | ✅ Full support | ✅ Full support |
-| One-click `Add FCODE Stamp` / `Add Stamp to All Objects` | ℹ️ Guides to Auto-Stamp / `FCODE.stl` | ✅ Auto-inserts movable `FCODE` cubes at `Z = 0` |
 
 ---
 

@@ -23,6 +23,7 @@ from .config import (
     DEFAULT_CONFIG,
     PLUGIN_VERSION,
     merge_config,
+    parse_auto_stamp_override,
     parse_filament_code,
     parse_modifier_tag,
     split_serialized_config_strings,
@@ -719,38 +720,53 @@ def build_capabilities(orca_mod: Any) -> tuple[type, type | None, type | None, t
             if disabled_by_modifier:
                 return orca_mod.ExecutionResult.success()
 
-            # Zero-click Auto-Stamp on layer 0 when no explicit modifier is present
-            if not modifiers and cfg["auto_stamp"] == "bottom":
+            # Optional Auto-Stamp on layer 0 when no explicit FCODE modifier is present.
+            # Off by default; can be enabled globally in Config UI or per filament via
+            # `FCodeAuto=bottom` (or disabled per filament via `FCodeAuto=off`) in Notes.
+            if not modifiers:
                 l0_regions = list(layers[0].regions())
-                auto_text: str | None = None
+                auto_mode = cfg["auto_stamp"]
                 for reg in l0_regions:
-                    auto_text = resolve_region_filament_code(
-                        ctx, reg, print_obj, model_obj, cfg["notes_key"]
-                    )
-                    if auto_text:
+                    for ext in resolve_candidate_extruders(reg, print_obj, model_obj):
+                        note_auto = parse_auto_stamp_override(
+                            resolve_filament_notes_for_extruder(ctx, ext)
+                        )
+                        if note_auto is not None:
+                            auto_mode = note_auto
+                            break
+                    if auto_mode != cfg["auto_stamp"]:
                         break
-                if not auto_text and cfg["missing_code_behavior"] == "fallback" and cfg["fallback_text"]:
-                    auto_text = cfg["fallback_text"]
 
-                if auto_text:
-                    pbb = print_obj.bounding_box()
-                    bbox_mm = (
-                        float(pbb[0]) / scale_inv,
-                        float(pbb[1]) / scale_inv,
-                        float(pbb[2]) / scale_inv,
-                        float(pbb[3]) / scale_inv,
-                    )
-                    auto_box = find_auto_stamp_box(
-                        bbox_mm,
-                        contains_bottom,
-                        auto_text,
-                        char_height_mm=cfg["char_height_mm"],
-                        min_char_height_mm=cfg["min_char_height_mm"],
-                        letter_spacing=cfg["letter_spacing"],
-                        margin_pct=cfg["margin_pct"],
-                    )
-                    if auto_box is not None:
-                        modifiers.append(auto_box)
+                if auto_mode == "bottom":
+                    auto_text: str | None = None
+                    for reg in l0_regions:
+                        auto_text = resolve_region_filament_code(
+                            ctx, reg, print_obj, model_obj, cfg["notes_key"]
+                        )
+                        if auto_text:
+                            break
+                    if not auto_text and cfg["missing_code_behavior"] == "fallback" and cfg["fallback_text"]:
+                        auto_text = cfg["fallback_text"]
+
+                    if auto_text:
+                        pbb = print_obj.bounding_box()
+                        bbox_mm = (
+                            float(pbb[0]) / scale_inv,
+                            float(pbb[1]) / scale_inv,
+                            float(pbb[2]) / scale_inv,
+                            float(pbb[3]) / scale_inv,
+                        )
+                        auto_box = find_auto_stamp_box(
+                            bbox_mm,
+                            contains_bottom,
+                            auto_text,
+                            char_height_mm=cfg["char_height_mm"],
+                            min_char_height_mm=cfg["min_char_height_mm"],
+                            letter_spacing=cfg["letter_spacing"],
+                            margin_pct=cfg["margin_pct"],
+                        )
+                        if auto_box is not None:
+                            modifiers.append(auto_box)
 
             if not modifiers:
                 return orca_mod.ExecutionResult.success()

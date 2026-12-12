@@ -87,7 +87,10 @@ class TestModifierTagParsing(unittest.TestCase):
         self.assertNotIn("__DEFAULTS_JSON__", html)
         self.assertNotIn("__GLYPHS_JSON__", html)
         self.assertNotIn("__FONT_OPTIONS__", html)
-        self.assertIn('"auto_stamp": "bottom"', html)
+        self.assertIn('"auto_stamp": "off"', html)
+        self.assertEqual(fcs.parse_auto_stamp_override('FCode="SPEHS" FCodeAuto=bottom'), "bottom")
+        self.assertEqual(fcs.parse_auto_stamp_override('FCodeAuto=off'), "off")
+        self.assertIsNone(fcs.parse_auto_stamp_override('FCode="SPEHS"'))
 
 
 class TestAutoStampPlacement(unittest.TestCase):

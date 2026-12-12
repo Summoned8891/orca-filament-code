@@ -114,7 +114,7 @@ def build_config_ui_html() -> str:
 </head>
 <body>
   <h2>Filament Code Stamp</h2>
-  <p class="sub">Zero-click first-layer filament traceability from <code>Filament Notes</code> (e.g. <code>FCode="SPEHS"</code>).</p>
+  <p class="sub">Engraves your active filament code from <code>Filament Notes</code> (e.g. <code>FCode="SPEHS"</code>) wherever you place an <code>FCODE</code> Modifier.</p>
 
   <div class="preview-card">
     <div class="preview-head">
@@ -135,8 +135,8 @@ def build_config_ui_html() -> str:
     <div class="field">
       <label for="auto_stamp">Auto-Stamp Mode</label>
       <select id="auto_stamp">
-        <option value="bottom">Auto bottom (no modifier needed — recommended)</option>
-        <option value="off">Manual only (requires FCODE modifier)</option>
+        <option value="off">Manual only — requires FCODE modifier (default)</option>
+        <option value="bottom">Auto bottom — stamp every part on layer 0</option>
       </select>
     </div>
 

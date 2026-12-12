@@ -255,10 +255,32 @@ class _FakeCtx:
 
 
 class TestPipelineEndToEnd(unittest.TestCase):
+    def test_default_auto_stamp_is_off_unless_enabled_or_note_override(self) -> None:
+        fake_orca = _make_fake_orca()
+        cap_cls, _, _, _ = ofc.build_capabilities(fake_orca)
+        cap = cap_cls()
+
+        model_obj = _FakeModelObject("SamplePlate", [_FakeVolume("SamplePlate", extruder=2)], extruder="2")
+        layers = [_FakeLayer(0.1 + 0.2 * i, 0.2 * (i + 1)) for i in range(3)]
+        print_obj = _FakePrintObject(40, model_obj, layers)
+
+        # Default config has auto_stamp="off": no FCODE modifier -> nothing carved
+        res = cap.execute(_FakeCtx("posSlice", print_obj, {"filament_notes": '"";"FCode=\\"SPEHS\\""'}))
+        self.assertEqual(res[0], "success")
+        self.assertEqual(layers[0].make_slices_calls, 0)
+
+        # Per-filament override FCodeAuto=bottom in Filament Notes enables auto-stamp
+        res_note = cap.execute(
+            _FakeCtx("posSlice", print_obj, {"filament_notes": '"";"FCode=\\"SPEHS\\" FCodeAuto=bottom"'})
+        )
+        self.assertEqual(res_note[0], "success")
+        self.assertEqual(layers[0].make_slices_calls, 1)
+
     def test_auto_stamp_and_repeated_pos_prepare_infill_preserves_contrast(self) -> None:
         fake_orca = _make_fake_orca()
         cap_cls, _, _, _ = ofc.build_capabilities(fake_orca)
         cap = cap_cls()
+        cap._stored_cfg = {"auto_stamp": "bottom"}
 
         model_obj = _FakeModelObject("SamplePlate", [_FakeVolume("SamplePlate", extruder=2)], extruder="2")
         layers = [_FakeLayer(0.1 + 0.2 * i, 0.2 * (i + 1)) for i in range(5)]

@@ -10,11 +10,11 @@ import math
 import re
 from typing import Any
 
-PLUGIN_VERSION = "0.5.2"
+PLUGIN_VERSION = "0.5.3"
 
 DEFAULT_CONFIG: dict[str, Any] = {
     "enabled": True,
-    "auto_stamp": "bottom",  # "bottom" | "off"
+    "auto_stamp": "off",  # "off" | "bottom" (can also be overridden per filament via FCodeAuto=bottom/off)
     "char_height_mm": 5.0,  # target character height for Auto-Stamp (mm)
     "min_char_height_mm": 3.5,  # minimum height before Auto-Stamp skips tiny parts
     "notes_key": "FCode",
@@ -84,7 +84,7 @@ def merge_config(
 
     allowed_fonts = valid_fonts if valid_fonts else {"stencil", "block"}
     cfg["enabled"] = bool(cfg["enabled"])
-    cfg["auto_stamp"] = "off" if str(cfg["auto_stamp"]).lower() == "off" else "bottom"
+    cfg["auto_stamp"] = "bottom" if str(cfg["auto_stamp"]).lower() == "bottom" else "off"
     cfg["char_height_mm"] = _safe_float(cfg["char_height_mm"], 5.0, 2.5, 30.0)
     cfg["min_char_height_mm"] = _safe_float(
         cfg["min_char_height_mm"], 3.5, 2.0, cfg["char_height_mm"]
@@ -192,6 +192,31 @@ def parse_filament_code(notes: str | None, key: str = "FCode") -> str | None:
     if unquoted:
         val = unquoted.group(1).strip()
         return val or None
+    return None
+
+
+def parse_auto_stamp_override(notes: str | None) -> str | None:
+    """Extract an optional per-filament Auto-Stamp override from ``filament_notes``.
+
+    Supports ``FCodeAuto=bottom``, ``FCodeAuto=on``, ``FCodeAuto=1``, ``FCodeAuto=true``
+    (returns ``"bottom"``) and ``FCodeAuto=off``, ``FCodeAuto=0``, ``FCodeAuto=false``
+    (returns ``"off"``). Returns ``None`` when absent.
+    """
+    if not notes:
+        return None
+    normalized = str(notes).replace('\\"', '"').replace("\\n", "\n")
+    match = re.search(
+        r'(?<![A-Za-z0-9_])FCodeAuto\s*[:=]\s*["\']?(bottom|on|off|true|false|1|0)["\']?',
+        normalized,
+        flags=re.IGNORECASE,
+    )
+    if not match:
+        return None
+    val = match.group(1).lower()
+    if val in ("bottom", "on", "true", "1"):
+        return "bottom"
+    if val in ("off", "false", "0"):
+        return "off"
     return None
 
 
