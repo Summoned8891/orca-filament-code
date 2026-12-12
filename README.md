@@ -20,7 +20,7 @@
 ---
 
 <p align="center">
-  <img src="assets/demo_workflow.gif" alt="Filament Code Stamp workflow animation" width="820" />
+  <img src="assets/manual_workflow.gif" alt="Real OrcaSlicer workflow: enable plugin, add FCODE Cube modifier, side wall, corner, and bottom layer engraving" width="860" />
 </p>
 
 ## Why Filament Code Stamp?
@@ -99,11 +99,7 @@ Clone this repository and run `install_local.bat`, then restart OrcaSlicer.
 
 ## Manual Placement &amp; Modifier Overrides
 
-<p align="center">
-  <img src="assets/manual_workflow.gif" alt="Step-by-step manual FCODE modifier workflow" width="820" />
-</p>
-
-Whenever you want to move, rotate, resize, disable, or place a stamp on a **top** or **side** wall, attach a Modifier volume (Right-click model → **Add Modifier → Cube** and rename it, or **Add Modifier → Load...** and pick a template from `stamps/`):
+Whenever you want to place, move, rotate, resize, or customize a stamp on a **bottom**, **top**, or **side** wall, attach a standard OrcaSlicer Modifier volume (Right-click model → **Add Modifier → Cube** and rename it to `FCODE`, or **Add Modifier → Load...** and pick a template from `stamps/`):
 
 | Modifier / Object Name | Behavior |
 |---|---|
