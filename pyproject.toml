@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "orca-filament-code"
+version = "0.4.0"
+description = "OrcaSlicer plugin that automatically engraves filament identification codes from Filament Notes onto sliced models."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+authors = [
+    { name = "3Desky" }
+]
+keywords = ["orcaslicer", "plugin", "3d-printing", "filament", "traceability", "engraving"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Manufacturing",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+]
+
+[project.urls]
+Homepage = "https://github.com/Summoned8891/orca-filament-code"
+Repository = "https://github.com/Summoned8891/orca-filament-code"
+Issues = "https://github.com/Summoned8891/orca-filament-code/issues"
+
+[tool.orcaslicer.plugin]
+name = "Filament Code Stamp"
+version = "0.4.0"
+description = "Automatically engraves filament identification codes (from Filament Notes, e.g. FCode=\"SPEHS\") onto models using a saved Modifier volume."
+author = "3Desky"
+license = "MIT"
+homepage = "https://github.com/Summoned8891/orca-filament-code"
+entry = "filament_code_stamp.py"
+
+[tool.setuptools]
+py-modules = ["filament_code_stamp"]

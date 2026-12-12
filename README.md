@@ -1,0 +1,159 @@
+<p align="center">
+  <img src="assets/listing.png" alt="Filament Code Stamp Icon" width="140" />
+</p>
+
+<h1 align="center">Filament Code Stamp for OrcaSlicer</h1>
+
+<p align="center">
+  <strong>Zero-click first-layer &amp; multi-face filament traceability for OrcaSlicer 2.5+</strong><br/>
+  Automatically engraves your active filament's identification code (from <code>Filament Notes</code>, e.g. <code>FCode="SPEHS"</code>) directly during slicing — with an automatic contrasting nozzle travel angle.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Summoned8891/orca-filament-code/actions/workflows/ci.yml"><img src="https://github.com/Summoned8891/orca-filament-code/actions/workflows/ci.yml/badge.svg" alt="CI Status" /></a>
+  <img src="https://img.shields.io/badge/OrcaSlicer-2.5%2B-00ae66?style=flat" alt="OrcaSlicer 2.5+" />
+  <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat" alt="Python 3.11+" />
+  <img src="https://img.shields.io/badge/Dependencies-Zero-00ae66?style=flat" alt="Zero Dependencies" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg?style=flat" alt="MIT License" /></a>
+</p>
+
+---
+
+<p align="center">
+  <img src="assets/demo_workflow.gif" alt="Filament Code Stamp workflow animation" width="820" />
+</p>
+
+## Why Filament Code Stamp?
+
+When printing batches of parts across multiple spools, brands, or material formulations (e.g. Sunlu HS PETG vs. PETG Basic vs. Matte PLA), it is impossible to tell which filament was used weeks later.
+
+**Filament Code Stamp** solves this automatically inside OrcaSlicer:
+- Set `FCode="SPEHS"` **once** in each filament profile's **Notes**.
+- Every time you slice — even when switching spools or slots in an AMS / multi-filament box — the active filament's code is carved cleanly into the model at `Step.posSlice` (before walls and infill are generated), with a contrasting first-layer infill direction applied automatically at `Step.posPrepareInfill`.
+
+---
+
+## Key Features
+
+- **Zero-click Auto-Stamp (default):** Every printable object without an explicit `FCODE` modifier automatically receives a clean bottom-layer stamp placed inside the largest flat area on layer 0 — automatically avoiding center holes and safely skipping tiny parts. Opt out per object by adding `#nofcode` to the object name or attaching an `FCODE:off` modifier.
+- **Automatic contrasting first-layer nozzle direction:** Splits layer-0 `fill_surfaces` at `Step.posPrepareInfill` and assigns a contrasting `bridge_angle` (e.g. `0°` against a `45°` bottom) inside the stamp rectangle automatically — zero manual `Infill direction` setup required.
+- **Multi-face Modifier engraving &amp; `.3mf` persistence:** Attach a standard OrcaSlicer Modifier named `FCODE` (or load `stamps/FCODE.stl`) to pin an exact location, size, rotation, or top/side-wall placement. In `auto` mode, the plugin engraves **every external surface the Modifier penetrates** (both sides of a thin vertical wall, bottom + top of a thin plate, or a single face) at exact shallow depth (`depth_layers × outer_wall_line_width` on side walls).
+- **Built-in Stencil &amp; Block vector fonts (zero dependencies):**
+  - **Stencil (default):** Bridged characters (`A, B, D, O, P, Q, R, 0, 4, 6, 8, 9`) prevent detached floating islands from peeling off the build plate on the first layer.
+  - **Block Sans:** Solid sans-serif glyphs ideal for top surfaces and vertical side walls.
+  - Automatic diacritic transliteration (`Ł→L`, `Ś→S`, `Ä→A`, etc.).
+- **Live SVG Config UI &amp; Diagnostics:** Preview font style, stroke thickness, spacing, border frame, and contrasting nozzle angle live inside **Plugins → Config**, and verify active filament slots with **FCode: Setup Check**.
+- **Zero external dependencies &amp; zero permission popups:** Pure Python — installs cleanly on Windows, macOS, and Linux without `numpy` or filesystem audit prompts.
+
+---
+
+## Gallery
+
+| Live SVG Config UI | First-Layer Preview (`SPEHS`) | Vertical Side-Wall Engraving |
+| :---: | :---: | :---: |
+| <img src="assets/screenshot_config_ui.png" alt="Config UI with live SVG preview" width="280" /> | <img src="assets/screenshot_bottom_preview.png" alt="First layer preview" width="280" /> | <img src="assets/screenshot_side_wall.png" alt="Side wall engraving" width="280" /> |
+
+---
+
+## Requirements
+
+- **OrcaSlicer 2.5.0 or newer** (embedded Python plugin system).
+- **Zero external Python dependencies.**
+
+---
+
+## Installation
+
+### Option 1 — Orca Cloud / Plugin Hub *(recommended)*
+1. Open **OrcaSlicer** and sign in to your Orca Cloud account.
+2. Go to **Plugins → Browse plugins**, search for **Filament Code Stamp**, and click **Subscribe**.
+3. Click **Refresh** in the Plugins dialog and check **Activate**.
+
+### Option 2 — Install from GitHub Releases (`.py` or `.whl`)
+1. Download `filament_code_stamp.py` (or the `.whl` package) from the [latest Release](https://github.com/Summoned8891/orca-filament-code/releases/latest).
+2. In OrcaSlicer: **Plugins → Install plugin** → select the downloaded file and check **Activate**.
+
+### Option 3 — Local Windows Development Script
+Clone this repository and run `install_local.bat`, then restart OrcaSlicer.
+
+---
+
+## Quick Start (One-Time Setup)
+
+1. **Enable in your Process preset (once)**
+   - Switch **Process** to **Global** (toggle **Advanced** on) → **Others → Slicing Pipeline Plugin** → **+ Add plugin** → **Filament Code Stamp**.
+   - Click the **Save** icon next to your process preset so it stays active for all future prints.
+2. **Tag your filament profiles**
+   - Open **Filament Settings → Notes** for each filament profile and add:
+     ```text
+     FCode="SPEHS"
+     ```
+     *(Also supports `FCode=SPEHS`, `FCode='SPEHS'`, or `FCode: SPEHS` anywhere inside multiline notes.)*
+3. **Slice plate!**
+   - Inspect Layer 1 in **Preview**: every part automatically gets a crisp, mirrored bottom-layer filament code with contrasting nozzle direction.
+
+---
+
+## Manual Placement &amp; Modifier Overrides
+
+Whenever you want to move, rotate, resize, disable, or place a stamp on a **top** or **side** wall, attach a Modifier volume (Right-click model → **Add Modifier → Cube** and rename it, or **Add Modifier → Load...** and pick a template from `stamps/`):
+
+| Modifier / Object Name | Behavior |
+|---|---|
+| *(none)* | **Auto-Stamp** on bottom layer 0 (largest flat area, target `char_height_mm`) |
+| `#nofcode` in object name or `FCODE:off` modifier | Opt out — skip engraving on this object |
+| `FCODE` or `FCODE.stl` | Auto multi-face: engraves every external surface penetrated by the Modifier |
+| `FCODE:bottom` | Force bottom face only (mirrored if enabled) |
+| `FCODE:top` | Force top face only (unmirrored) |
+| `FCODE:side` | Force vertical side-wall engraving (`depth_layers × outer_wall_line_width`) |
+| `FCODE:bottom:REV2` | Force face + literal text override (`REV2`), ignoring `Filament Notes` |
+
+Pre-sized templates are included in [`stamps/`](stamps/):
+- `stamps/FCODE.stl` (`24 × 6 × 0.6 mm` — standard bottom/top stamp)
+- `stamps/FCODE_small.stl` (`16 × 4.5 × 0.6 mm` — compact parts)
+- `stamps/FCODE_side.stl` (`24 × 0.8 × 6 mm` — vertical side-wall stamp)
+
+---
+
+## OrcaSlicer 2.5.x vs. 2.6+
+
+| Feature | OrcaSlicer 2.5.x | OrcaSlicer 2.6+ (`orca.host.tools`) |
+|---|---|---|
+| Zero-click Auto-Stamp on layer 0 | ✅ Full support | ✅ Full support |
+| Automatic contrasting nozzle angle (`posPrepareInfill`) | ✅ Full support | ✅ Full support |
+| Multi-face Modifier engraving (bottom / top / side) | ✅ Full support | ✅ Full support |
+| Live SVG Config UI &amp; `FCode: Setup Check` | ✅ Full support | ✅ Full support |
+| One-click `Add FCODE Stamp` / `Add Stamp to All Objects` | ℹ️ Guides to Auto-Stamp / `FCODE.stl` | ✅ Auto-inserts movable `FCODE` cubes at `Z = 0` |
+
+---
+
+## Troubleshooting / FAQ
+
+- **Nothing was engraved after slicing:**
+  1. Verify **Filament Code Stamp** is both **Activated** in *Plugins* **and** added under *Process (Global) → Others → Slicing Pipeline Plugin* (remember to click **Save** on your process preset).
+  2. Run **FCode: Setup Check** from *Plugins* or *Speed Dial* to confirm your active filament slot has `FCode="..."` in *Filament Settings → Notes*.
+  3. If using Auto-Stamp on a very small or hollow bottom face, lower `Min Auto-Stamp Height (mm)` under *Advanced Settings* or place an explicit `FCODE` Modifier.
+- **First-layer letters look too tight or faint:**
+  - Increase `Letter Spacing` (default `0.38`) or `Depth (layers)` to `2` in **Plugins → Config**, and keep `Font Style` set to **Stencil** with `Min Groove Width >= 0.45 mm` for a 0.4 mm nozzle.
+
+---
+
+## Development &amp; Testing
+
+Run the full offline unit test suite (30 tests, no OrcaSlicer runtime required):
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+Build a wheel package for Orca Cloud / GitHub Releases:
+
+```bash
+python -m build --wheel
+```
+
+---
+
+## License
+
+MIT License — see [LICENSE](LICENSE).
